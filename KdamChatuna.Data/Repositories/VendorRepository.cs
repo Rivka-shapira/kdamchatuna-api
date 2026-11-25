@@ -8,6 +8,13 @@ public class VendorRepository : Repository<Vendor>, IVendorRepository
 {
     public VendorRepository(AppDbContext context) : base(context) { }
 
+    public async Task<List<int>> GetIdsByOwnerAsync(int ownerMemberId, CancellationToken ct = default) =>
+        await _set
+            .AsNoTracking()
+            .Where(v => v.OwnerMemberId == ownerMemberId)
+            .Select(v => v.Id)
+            .ToListAsync(ct);
+
     public async Task<(List<Vendor> Items, int Total)> GetPagedAsync(
         int? categoryId, int page, int pageSize, CancellationToken ct = default)
     {
