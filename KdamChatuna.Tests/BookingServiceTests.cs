@@ -1,4 +1,5 @@
-﻿using KdamChatuna.Core.Common;
+﻿using AutoMapper;
+using KdamChatuna.Core.Common;
 using KdamChatuna.Core.Entities;
 using KdamChatuna.Core.Enums;
 using KdamChatuna.Data;
@@ -65,9 +66,21 @@ public class BookingServiceTests
         await ctx.SaveChangesAsync();
     }
 
+    private static IMapper CreateMapper()
+    {
+        var cfg = new MapperConfiguration(
+            c => c.AddProfile<KdamChatuna.Service.Mapping.MappingProfile>(),
+            Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory.Instance);
+        cfg.AssertConfigurationIsValid();
+        return cfg.CreateMapper();
+    }
+
     private static BookingService BuildService(AppDbContext ctx) =>
-        new(new Repository<ServiceSlot>(ctx),
+        new(new SlotRepository(ctx),
             new Repository<Appointment>(ctx),
+            new Repository<BrideTask>(ctx),
+            new Repository<Wedding>(ctx),
+            CreateMapper(),
             NullLogger<BookingService>.Instance);
 
     [Fact]

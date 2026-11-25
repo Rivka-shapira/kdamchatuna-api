@@ -4,19 +4,22 @@ using KdamChatuna.Core.DTOs.Tasks;
 using KdamChatuna.Core.Entities;
 using KdamChatuna.Core.Enums;
 using KdamChatuna.Core.Interfaces;
+using KdamChatuna.Core.Interfaces.Repositories;
 using KdamChatuna.Core.Interfaces.Services;
 using TaskStatus = KdamChatuna.Core.Enums.TaskStatus;
 namespace KdamChatuna.Service.Services;
 
 public class TaskService : ITaskService
 {
-    private readonly IRepository<BrideTask> _tasks;
+    private readonly ITaskRepository _tasks;
     private readonly IRepository<Wedding> _weddings;
+    private readonly AutoMapper.IMapper _mapper;
 
-    public TaskService(IRepository<BrideTask> tasks, IRepository<Wedding> weddings)
+    public TaskService(ITaskRepository tasks, IRepository<Wedding> weddings, AutoMapper.IMapper mapper)
     {
         _tasks = tasks;
         _weddings = weddings;
+        _mapper = mapper;
     }
 
     public async Task<Result<PagedResult<TaskDto>>> GetPagedAsync(
@@ -29,25 +32,12 @@ public class TaskService : ITaskService
         if (wedding is null)
             return Result<PagedResult<TaskDto>>.NotFound("לא נמצאה חתונה למשתמשת");
 
-        var all = await _tasks.ListAsync(t => t.WeddingId == wedding.Id, ct);
-
-        IEnumerable<BrideTask> filtered = all;
-        if (!string.IsNullOrWhiteSpace(status) &&
-            Enum.TryParse<TaskStatus>(status, true, out var st))
-            filtered = all.Where(t => t.Status == st);
-
-        var list = filtered.OrderBy(t => t.DueDate).ToList();
-        var total = list.Count;
-
-        var items = list
-            .Skip((page - 1) * pageSize)
-            .Take(pageSize)
-            .Select(Map)
-            .ToList();
+        // Skip/Take מתבצעים בתוך השאילתה — לא בזיכרון.
+        var (items, total) = await _tasks.GetPagedAsync(brideId, status, page, pageSize, ct);
 
         return Result<PagedResult<TaskDto>>.Ok(new PagedResult<TaskDto>
         {
-            Items = items,
+            Items = _mapper.Map<List<TaskDto>>(items),
             TotalCount = total,
             Page = page,
             PageSize = pageSize
@@ -79,7 +69,7 @@ public class TaskService : ITaskService
         await _tasks.AddAsync(task, ct);
         await _tasks.SaveChangesAsync(ct);
 
-        return Result<TaskDto>.Ok(Map(task));
+        return Result<TaskDto>.Ok(_mapper.Map<TaskDto>(task));
     }
 
     public async Task<Result<TaskDto>> UpdateStatusAsync(
@@ -97,19 +87,9 @@ public class TaskService : ITaskService
             return Result<TaskDto>.BadRequest("סטטוס לא חוקי");
 
         task.Status = (TaskStatus)newStatus;
+        _tasks.Update(task);
         await _tasks.SaveChangesAsync(ct);
 
-        return Result<TaskDto>.Ok(Map(task));
+        return Result<TaskDto>.Ok(_mapper.Map<TaskDto>(task));
     }
-
-    private static TaskDto Map(BrideTask t) => new()
-    {
-        PreferredHour = t.PreferredHour,
-        Id = t.Id,
-        Title = t.Title,
-        EstimatedHours = t.EstimatedHours,
-        DueDate = t.DueDate,
-        PreferredPartOfDay = t.PreferredPartOfDay.ToString(),
-        Status = t.Status.ToString()
-    };
 }

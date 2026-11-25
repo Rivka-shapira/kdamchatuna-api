@@ -1,43 +1,66 @@
-﻿using KdamChatuna.Core.Common;
+﻿using AutoMapper;
+using KdamChatuna.Core.Common;
+using KdamChatuna.Core.DTOs.Appointments;
 using KdamChatuna.Core.Entities;
 using KdamChatuna.Core.Enums;
 using KdamChatuna.Core.Interfaces;
+using KdamChatuna.Core.Interfaces.Repositories;
 using KdamChatuna.Core.Interfaces.Services;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
 namespace KdamChatuna.Service.Services;
 
-
 public class BookingService : IBookingService
 {
-    private readonly IRepository<ServiceSlot> _slots;
+    private readonly ISlotRepository _slots;
     private readonly IRepository<Appointment> _appointments;
+    private readonly IRepository<BrideTask> _tasks;
+    private readonly IRepository<Wedding> _weddings;
+    private readonly IMapper _mapper;
     private readonly ILogger<BookingService> _logger;
 
-    public BookingService(IRepository<ServiceSlot> slots,
-                          IRepository<Appointment> appointments,
-                          ILogger<BookingService> logger)
+    public BookingService(
+        ISlotRepository slots,
+        IRepository<Appointment> appointments,
+        IRepository<BrideTask> tasks,
+        IRepository<Wedding> weddings,
+        IMapper mapper,
+        ILogger<BookingService> logger)
     {
         _slots = slots;
         _appointments = appointments;
+        _tasks = tasks;
+        _weddings = weddings;
+        _mapper = mapper;
         _logger = logger;
     }
 
-    public async Task<Result<Appointment>> BookAsync(
+    public async Task<Result<AppointmentDto>> BookAsync(
         int slotId, int brideId, int brideTaskId, CancellationToken ct = default)
     {
-        // FindAsync — עם מעקב אחרי הישות. EF חייב לזכור את ה-Version שנקרא,
-        // אחרת לא יהיה לו ערך להשוות אליו בזמן ה-UPDATE
-        var slot = await _slots.GetByIdAsync(slotId, ct);
+        // ----- ולידציה עסקית -----
+        var wedding = await _weddings.FirstOrDefaultAsync(w => w.BrideId == brideId, ct);
+        if (wedding is null)
+            return Result<AppointmentDto>.NotFound("לא נמצאה חתונה למשתמשת");
+
+        var task = await _tasks.FirstOrDefaultAsync(t => t.Id == brideTaskId, ct);
+        if (task is null)
+            return Result<AppointmentDto>.NotFound("המשימה לא נמצאה");
+        if (task.WeddingId != wedding.Id)
+            return Result<AppointmentDto>.Forbidden("אין לך הרשאה לקבוע פגישה על משימה זו");
+
+        // ----- קריאה עם מעקב אחרי הישות (בלי AsNoTracking) + Include(Vendor) -----
+        // EF חייב לזכור את ה-Version שנקרא, אחרת אין לו ערך להשוות בזמן ה-UPDATE.
+        var slot = await _slots.GetTrackedWithVendorAsync(slotId, ct);
         if (slot is null)
-            return Result<Appointment>.NotFound("הסלוט לא נמצא");
+            return Result<AppointmentDto>.NotFound("הסלוט לא נמצא");
 
         if (slot.Status != SlotStatus.Available)
-            return Result<Appointment>.Conflict("הסלוט כבר נתפס על ידי כלה אחרת. נסי שוב.");
+            return Result<AppointmentDto>.Conflict("הסלוט כבר נתפס על ידי כלה אחרת. נסי שוב.");
 
         if (slot.StartTimeUtc <= DateTime.UtcNow)
-            return Result<Appointment>.BadRequest("לא ניתן לקבוע פגישה בזמן שעבר");
+            return Result<AppointmentDto>.BadRequest("לא ניתן לקבוע פגישה בזמן שעבר");
 
         var appointment = new Appointment
         {
@@ -47,15 +70,12 @@ public class BookingService : IBookingService
             CreatedAtUtc = DateTime.UtcNow
         };
 
-        // העדכון הזה הוא מה שיוצר את ה-UPDATE עם תנאי ה-WHERE על Version
+        // עדכון הסטטוס — זה יוצר UPDATE ... WHERE Version = <old>
         slot.Status = SlotStatus.Booked;
-
         await _appointments.AddAsync(appointment, ct);
 
         try
         {
-            // SaveChangesAsync ב-AppDbContext מחליף את slot.Version ל-Guid חדש,
-            // ומשאיר את הערך הישן בתנאי ה-WHERE של ה-UPDATE
             await _slots.SaveChangesAsync(ct);
         }
         catch (DbUpdateConcurrencyException)
@@ -64,10 +84,12 @@ public class BookingService : IBookingService
                 "Concurrency conflict on ServiceSlot {SlotId} by bride {BrideId}",
                 slotId, brideId);
 
-            return Result<Appointment>.Conflict("הסלוט נתפס על ידי כלה אחרת. נסי שוב.");
+            return Result<AppointmentDto>.Conflict("הסלוט נתפס על ידי כלה אחרת. נסי שוב.");
         }
 
-        return Result<Appointment>.Created(appointment);
+        // ----- מיפוי ל-DTO (סעיף 8). ה-Slot כבר טעון עם Vendor — אין קריאה נוספת -----
+        appointment.Slot = slot;
+        return Result<AppointmentDto>.Created(_mapper.Map<AppointmentDto>(appointment));
     }
 
     public async Task<Result> CancelAsync(
@@ -84,8 +106,7 @@ public class BookingService : IBookingService
         if (slot is not null)
             slot.Status = SlotStatus.Available;
 
-        // מחיקה ולא עדכון סטטוס: לאינדקס הייחודי על SlotId אין מקום
-        // לשנייה רשומה על אותו סלוט, ולכן רשומה מבוטלת הייתה חוסמת את הסלוט לנצח
+        // מחיקה ולא עדכון סטטוס: לאינדקס הייחודי על SlotId אין מקום לשנייה רשומה על אותו סלוט
         _appointments.Remove(appointment);
 
         await _slots.SaveChangesAsync(ct);

@@ -1,21 +1,31 @@
 ﻿using System.Security.Claims;
+using KdamChatuna.Core.DTOs.Reminders;
 using KdamChatuna.Core.Entities;
 using KdamChatuna.Core.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using AutoMapper;
 
 namespace KdamChatuna.API.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
 [Authorize(Roles = "Bride")]
+[Produces("application/json")]
 public class RemindersController : ControllerBase
 {
     private readonly IRepository<Reminder> _reminders;
+    private readonly IMapper _mapper;
 
-    public RemindersController(IRepository<Reminder> reminders) => _reminders = reminders;
+    public RemindersController(IRepository<Reminder> reminders, IMapper mapper)
+    {
+        _reminders = reminders;
+        _mapper = mapper;
+    }
 
     [HttpGet("upcoming")]
+    [ProducesResponseType(typeof(IEnumerable<ReminderDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     public async Task<IActionResult> Upcoming(CancellationToken ct)
     {
         var brideId = int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
@@ -24,25 +34,19 @@ public class RemindersController : ControllerBase
         var list = await _reminders.ListAsync(
             r => r.BrideId == brideId && r.IsActive && r.RemindAtUtc <= until, ct);
 
-        return Ok(list
-            .OrderBy(r => r.RemindAtUtc)
-            .Select(r => new
-            {
-                r.Id,
-                r.Message,
-                r.RemindAtUtc,
-                r.IsActive
-            }));
+        var ordered = list.OrderBy(r => r.RemindAtUtc).ToList();
+        return Ok(_mapper.Map<List<ReminderDto>>(ordered));
     }
 
-    public record CreateReminderRequest(int? TaskId, string Message, DateTime RemindAtUtc);
-
     [HttpPost]
-    [ProducesResponseType(StatusCodes.Status201Created)]
+    [ProducesResponseType(typeof(ReminderDto), StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> Create(
         [FromBody] CreateReminderRequest request, CancellationToken ct)
     {
+        if (!ModelState.IsValid)
+            return BadRequest(new { message = "הנתונים אינם תקינים", errors = ModelState });
+
         if (string.IsNullOrWhiteSpace(request.Message))
             return BadRequest(new { message = "יש להזין תוכן לתזכורת" });
 
@@ -63,12 +67,7 @@ public class RemindersController : ControllerBase
         await _reminders.AddAsync(reminder, ct);
         await _reminders.SaveChangesAsync(ct);
 
-        return Created($"/api/reminders/{reminder.Id}", new
-        {
-            reminder.Id,
-            reminder.Message,
-            reminder.RemindAtUtc,
-            reminder.IsActive
-        });
+        var dto = _mapper.Map<ReminderDto>(reminder);
+        return Created($"/api/reminders/{reminder.Id}", dto);
     }
 }

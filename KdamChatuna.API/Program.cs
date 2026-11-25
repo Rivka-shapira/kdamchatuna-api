@@ -1,5 +1,7 @@
+using AutoMapper;
 using KdamChatuna.API.Middleware;
 using KdamChatuna.Core.Interfaces;
+using KdamChatuna.Core.Interfaces.Repositories;
 using KdamChatuna.Core.Interfaces.Services;
 using KdamChatuna.Data;
 using KdamChatuna.Data.Repositories;
@@ -67,9 +69,25 @@ builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseNpgsql(builder.Configuration.GetConnectionString("Default")));
 
 builder.Services.AddScoped(typeof(IRepository<>), typeof(Repository<>));
+builder.Services.AddScoped<ITaskRepository, TaskRepository>();
+builder.Services.AddScoped<ISlotRepository, SlotRepository>();
+builder.Services.AddScoped<IVendorRepository, VendorRepository>();
+
+// AutoMapper 15 דורש ILoggerFactory לבנאי MapperConfiguration (שונה מ-13).
+// IMapper חסר מצב — Singleton. המפתח: sp של ה-factory, לא BuildServiceProvider.
+builder.Services.AddSingleton<IMapper>(sp =>
+{
+    var loggerFactory = sp.GetRequiredService<ILoggerFactory>();
+    var cfg = new MapperConfiguration(
+        c => c.AddProfile<KdamChatuna.Service.Mapping.MappingProfile>(),
+        loggerFactory);
+    cfg.AssertConfigurationIsValid();
+    return cfg.CreateMapper();
+});
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IBookingService, BookingService>();
 builder.Services.AddScoped<IWeddingService, WeddingService>();
+builder.Services.AddScoped<IAvailabilityService, AvailabilityService>();
 
 var jwtKey = builder.Configuration["Jwt:Key"]!;
 
