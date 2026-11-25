@@ -96,6 +96,15 @@ if (app.Environment.IsDevelopment())
 {
     app.UseSwagger();
     app.UseSwaggerUI();
+
+    // Seed נתוני דמו — רק בפיתוח. בענן (Production) המסד נשאר ריק,
+    // ובעלות מקצוע אמיתיות נרשמות ויוצרות סלוטים דרך ה-API.
+    using (var scope = app.Services.CreateScope())
+    {
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        await KdamChatuna.Data.Seed.DbSeeder.SeedAsync(db);
+        app.Logger.LogInformation("Demo seed completed (Development only).");
+    }
 }
 
 // סדר ה-pipeline (דרישת סעיף 10):
