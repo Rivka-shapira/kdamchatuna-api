@@ -1,0 +1,6 @@
+@KdamChatuna.API_HostAddress = http://localhost:5206
+
+GET {{KdamChatuna.API_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###
