@@ -36,10 +36,26 @@ public class AuthService : IAuthService
 
         if (request.Role < 1 || !Enum.IsDefined(typeof(UserRole), (UserRole)request.Role))
             return Result<LoginResponse>.BadRequest("תפקיד לא חוקי");
+
         var role = (UserRole)request.Role;
+
+        // ולידציה תלוית-נתונים של תאריכי החתונה — שוכנת ב-Service (סעיף 2 בקורס).
+        DateOnly? engagement = null, weddingDate = null;
+        if (role == UserRole.Bride)
+        {
+            if (request.EngagementDate is null || request.WeddingDate is null)
+                return Result<LoginResponse>.BadRequest("לכלה נדרשים תאריך אירוסין ותאריך חתונה");
+
+            var err = WeddingService.Validate(request.EngagementDate.Value, request.WeddingDate.Value);
+            if (err is not null)
+                return Result<LoginResponse>.BadRequest(err);
+
+            engagement = request.EngagementDate;
+            weddingDate = request.WeddingDate;
+        }
+
         var member = new Member
         {
-
             FullName = request.FullName.Trim(),
             Email = email,
             PasswordHash = HashPassword(request.Password),
@@ -49,13 +65,14 @@ public class AuthService : IAuthService
 
         await _members.AddAsync(member, ct);
         await _members.SaveChangesAsync(ct);
+
         if (role == UserRole.Bride)
         {
             await _weddings.AddAsync(new Wedding
             {
                 BrideId = member.Id,
-                EngagementDate = DateOnly.FromDateTime(DateTime.UtcNow),
-                WeddingDate = DateOnly.FromDateTime(DateTime.UtcNow.AddMonths(3))
+                EngagementDate = engagement!.Value,
+                WeddingDate = weddingDate!.Value
             }, ct);
             await _weddings.SaveChangesAsync(ct);
         }

@@ -69,6 +69,7 @@ builder.Services.AddDbContext<AppDbContext>(options =>
 builder.Services.AddScoped(typeof(IRepository<>), typeof(Repository<>));
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IBookingService, BookingService>();
+builder.Services.AddScoped<IWeddingService, WeddingService>();
 
 var jwtKey = builder.Configuration["Jwt:Key"]!;
 

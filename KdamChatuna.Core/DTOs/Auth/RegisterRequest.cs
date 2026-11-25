@@ -13,6 +13,13 @@ public class RegisterRequest
     [Required, MinLength(6)]
     public string Password { get; set; } = string.Empty;
 
-    [Range(1, 3)]
+    /// <summary>1=Bride, 2=Vendor. Admin (3) אינו ניתן לרישום עצמי.</summary>
+    [Range(1, 2)]
     public int Role { get; set; }
+
+    /// <summary>חובה לכלה. לבעלת מקצוע — מתעלמים.</summary>
+    public DateOnly? EngagementDate { get; set; }
+
+    /// <summary>חובה לכלה. לבעלת מקצוע — מתעלמים.</summary>
+    public DateOnly? WeddingDate { get; set; }
 }
