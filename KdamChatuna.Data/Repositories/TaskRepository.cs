@@ -41,4 +41,31 @@ public class TaskRepository : Repository<BrideTask>, ITaskRepository
 
         return (items, total);
     }
+
+    public async Task<List<BrideTask>> GetForCalendarAsync(
+        int brideId, DateOnly? from, DateOnly? to, IReadOnlyCollection<TaskStatus>? statuses,
+        CancellationToken ct = default)
+    {
+        var query = _set
+            .AsNoTracking()
+            .Where(t => t.Wedding.BrideId == brideId);
+
+        if (from.HasValue)
+            query = query.Where(t => t.DueDate >= from.Value);
+
+        if (to.HasValue)
+            query = query.Where(t => t.DueDate <= to.Value);
+
+        if (statuses is { Count: > 0 })
+        {
+            // Contains על enum מתורגם ל-IN(...) ב-SQL — לא נשלף הכל לזיכרון
+            var list = statuses.ToList();
+            query = query.Where(t => list.Contains(t.Status));
+        }
+
+        return await query
+            .OrderBy(t => t.DueDate)
+            .ThenBy(t => t.Id)
+            .ToListAsync(ct);
+    }
 }

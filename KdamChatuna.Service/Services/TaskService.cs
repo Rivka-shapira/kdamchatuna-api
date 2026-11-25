@@ -92,4 +92,46 @@ public class TaskService : ITaskService
 
         return Result<TaskDto>.Ok(_mapper.Map<TaskDto>(task));
     }
+
+    public async Task<Result<List<CalendarTaskDto>>> GetCalendarAsync(
+        int brideId, DateOnly? from, DateOnly? to, string? statuses, CancellationToken ct = default)
+    {
+        var wedding = await _weddings.FirstOrDefaultAsync(w => w.BrideId == brideId, ct);
+        if (wedding is null)
+            return Result<List<CalendarTaskDto>>.NotFound("לא נמצאה חתונה למשתמשת");
+
+        // "Pending,InProgress" → enum[]. ערך לא חוקי מתעלמים ממנו; אם אחרי הפרסור
+        // לא נשאר כלום — חוזרים לכל הסטטוסים ולא מחזירים רשימה ריקה מטעה.
+        List<TaskStatus>? parsed = null;
+        if (!string.IsNullOrWhiteSpace(statuses))
+        {
+            parsed = new List<TaskStatus>();
+            foreach (var token in statuses.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                if (Enum.TryParse<TaskStatus>(token, true, out var st))
+                    parsed.Add(st);
+            }
+
+            if (parsed.Count == 0) parsed = null;
+        }
+
+        var items = await _tasks.GetForCalendarAsync(brideId, from, to, parsed, ct);
+
+        // תאריך "היום" לפי שעון ישראל — לא UTC
+        var today = IsraelTime.ToIsraelDate(DateTime.UtcNow);
+
+        var dto = items.Select(t => new CalendarTaskDto
+        {
+            Id = t.Id,
+            Title = t.Title,
+            DueDate = t.DueDate,
+            EstimatedHours = t.EstimatedHours,
+            Status = t.Status.ToString(),
+            PreferredPartOfDay = t.PreferredPartOfDay.ToString(),
+            PreferredHour = t.PreferredHour,
+            IsOverdue = t.Status != TaskStatus.Completed && t.DueDate < today
+        }).ToList();
+
+        return Result<List<CalendarTaskDto>>.Ok(dto);
+    }
 }

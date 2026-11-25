@@ -53,14 +53,45 @@ public class TasksController : ControllerBase
         };
     }
 
+    /// <summary>
+    /// GET /api/tasks/calendar?from=&amp;to=&amp;statuses=
+    /// לוח שנה וארכיון. statuses חסר → כל הסטטוסים.
+    /// ארכיון: statuses=Completed.
+    /// </summary>
+    [HttpGet("calendar")]
+    [ProducesResponseType(typeof(List<CalendarTaskDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetCalendar(
+        [FromQuery] DateOnly? from,
+        [FromQuery] DateOnly? to,
+        [FromQuery] string? statuses,
+        CancellationToken ct)
+    {
+        if (from.HasValue && to.HasValue && to < from)
+            return BadRequest(new { message = "תאריך הסיום חייב להיות אחרי תאריך ההתחלה" });
+
+        var result = await _tasks.GetCalendarAsync(BrideId, from, to, statuses, ct);
+
+        return result.Status switch
+        {
+            ResultStatus.Ok => Ok(result.Value),
+            ResultStatus.NotFound => NotFound(new { message = result.Error }),
+            _ => StatusCode(StatusCodes.Status500InternalServerError)
+        };
+    }
+
     [HttpPatch("{id:int}/status")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> UpdateStatus(int id, [FromBody] int status, CancellationToken ct)
+    public async Task<IActionResult> UpdateStatus(
+        int id, [FromBody] UpdateTaskStatusRequest request, CancellationToken ct)
     {
-        var result = await _tasks.UpdateStatusAsync(id, BrideId, status, ct);
+        if (!ModelState.IsValid)
+            return BadRequest(new { message = "הנתונים אינם תקינים", errors = ModelState });
+
+        var result = await _tasks.UpdateStatusAsync(id, BrideId, request.Status, ct);
 
         return result.Status switch
         {
