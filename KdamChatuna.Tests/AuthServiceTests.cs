@@ -230,9 +230,24 @@ public class AuthServiceTests
         Assert.Equal(ResultStatus.BadRequest, result.Status);
     }
 
-    /// <summary>
-    /// הערה שקיפות: Role=3 (Admin) עובר את הבדיקה ב-AuthService, כי Enum.IsDefined מחזיר true.
-    /// ההגנה היחידה היא [Range(1,2)] על RegisterRequest, שנבדקת ע"י ModelState ב-Controller.
-    /// בדיקת Controller נדרשת כדי לסגור את הפירצה — מתועד ב-README / דוח באגים.
-    /// </summary>
+    [Fact]
+    public async Task Register_WithAdminRole_IsRejectedAtServiceLayer()
+    {
+        // ההגנה לא מסתמכת על [Range(1,2)] ב-DTO בלבד — Service דוחה Admin ישירות.
+        var members = MembersWith(null);
+        var service = new AuthService(members.Object, EmptyWeddings().Object, BuildConfig());
+
+        var result = await service.RegisterAsync(new RegisterRequest
+        {
+            FullName = "שם מלא 3",
+            Email = "admin@test.com",
+            Password = "Secret123!",
+            Role = 3
+        });
+
+        Assert.Equal(ResultStatus.BadRequest, result.Status);
+        Assert.Null(result.Value);
+        // ולוודא שלא נכתב כלום למסד
+        members.Verify(r => r.AddAsync(It.IsAny<Member>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
 }

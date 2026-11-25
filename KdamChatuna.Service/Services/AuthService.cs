@@ -37,6 +37,10 @@ public class AuthService : IAuthService
         if (request.Role < 1 || !Enum.IsDefined(typeof(UserRole), (UserRole)request.Role))
             return Result<LoginResponse>.BadRequest("תפקיד לא חוקי");
 
+        // הגנה כפולה: Admin לא נרשם דרך API ציבורי — גם בלי ModelState של ה-Controller.
+        if ((UserRole)request.Role == UserRole.Admin)
+            return Result<LoginResponse>.BadRequest("לא ניתן להירשם כמנהל מערכת");
+
         var role = (UserRole)request.Role;
 
         // ולידציה תלוית-נתונים של תאריכי החתונה — שוכנת ב-Service (סעיף 2 בקורס).
