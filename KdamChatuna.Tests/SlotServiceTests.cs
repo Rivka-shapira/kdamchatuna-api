@@ -159,14 +159,18 @@ public class SlotServiceTests
         Assert.Equal(ResultStatus.Created, result.Status);
         Assert.Equal("Blocked", result.Value!.Status);
 
-        // יום חסום מתחיל ב-22:00 UTC של היום הקודם (= חצות ישראל)
-        Assert.Equal(date.Day - 1, result.Value.StartTimeUtc.Day);
-        Assert.Equal(22, result.Value.StartTimeUtc.Hour);
+        // יום חסום מתחיל ב-22:00 UTC של היום הקודם (= חצות ישראל).
+        // משווים תאריכים מלאים, לא Day — אחרת בדיקה שמתחילה ב-26 בחודש
+        // הייתה נשברת ברגע ש-"5 ימים קדימה" עובר לחודש הבא.
+        var expectedStart = new DateTime(date.Year, date.Month, date.Day, 22, 0, 0, DateTimeKind.Utc)
+            .AddDays(-1);
+        Assert.Equal(expectedStart, result.Value.StartTimeUtc);
         Assert.Equal(DateTimeKind.Utc, result.Value.StartTimeUtc.Kind);
 
-        // ומסתיים ב-21:59:59.9999999 UTC של אותו יום
-        Assert.Equal(date.Day, result.Value.EndTimeUtc.Day);
-        Assert.Equal(21, result.Value.EndTimeUtc.Hour);
+        // ומסתיים רגע לפני חצות ישראל של היום שאחרי (21:59:59.999999 UTC)
+        var expectedEnd = new DateTime(date.Year, date.Month, date.Day, 22, 0, 0, DateTimeKind.Utc)
+            .AddTicks(-10);
+        Assert.Equal(expectedEnd, result.Value.EndTimeUtc);
     }
 
     [Fact]
