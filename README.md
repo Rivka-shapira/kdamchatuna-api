@@ -61,3 +61,18 @@ dotnet user-secrets set "Jwt:Audience" "KdamChatunaClient" --project KdamChatuna
 dotnet user-secrets set "Jwt:ExpiryMinutes" "240" --project KdamChatuna.API
 dotnet ef database update -p KdamChatuna.Data -s KdamChatuna.API
 dotnet run --project KdamChatuna.API
+```
+
+## פריסה לענן
+
+המערכת מוכנה לפריסה מלאה (Neon + Render + GitHub Pages). מדריך צעד-אחרי-צעד
+בקובץ [DEPLOY.md](DEPLOY.md).
+
+## בדיקות
+
+```bash
+dotnet test
+```
+
+74 בדיקות — יחידה, אינטגרציה (WebApplicationFactory + SQLite) ומקרי קצה של
+אזור זמן ישראל (שעון קיץ/חורף).

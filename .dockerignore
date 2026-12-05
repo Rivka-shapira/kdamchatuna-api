@@ -1,0 +1,15 @@
+# לא מעתיקים ל-context של Docker — חוסך זמן build ומקטין image.
+**/bin/
+**/obj/
+**/.vs/
+**/.vscode/
+**/.idea/
+**/TestResults/
+**/logs/
+*.user
+*.suo
+.git/
+.gitignore
+README.md
+Dockerfile
+.dockerignore

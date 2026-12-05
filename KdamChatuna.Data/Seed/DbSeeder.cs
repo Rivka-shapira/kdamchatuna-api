@@ -1,3 +1,4 @@
+using KdamChatuna.Core.Common;
 using KdamChatuna.Core.Entities;
 using KdamChatuna.Core.Enums;
 using Microsoft.EntityFrameworkCore;
@@ -123,9 +124,8 @@ public static class DbSeeder
         await db.SaveChangesAsync(ct);
 
         // ===== ServiceSlots — 3 future available slots per vendor = 12 total =====
-        // שעון ישראל = UTC+2 (חורף) או UTC+3 (קיץ). אנחנו לא מניחים אזור זמן של השרת;
-        // בונים את הזמן בשעון ישראל וממירים ל-UTC מפורשות. הערכה: UTC+2 (חורף).
-        var israelOffset = TimeSpan.FromHours(2);
+        // לקוח/שירות בונים את הזמן בשעון ישראל וממירים ל-UTC דרך IsraelTime —
+        // שמכיר שעון קיץ (UTC+3) וחורף (UTC+2) לפי TimeZoneInfo.
         var vendors = new[] { dressVendor, wigVendor, hallVendor, photoVendor };
         var slots = new List<ServiceSlot>();
         for (var v = 0; v < vendors.Length; v++)
@@ -135,7 +135,7 @@ public static class DbSeeder
                 var daysAhead = 2 + s * 2 + v;
                 // 09:00 / 12:00 / 15:00 שעון ישראל, כתאריך-ושעה נאיבי
                 var naiveIsraelLocal = today.AddDays(daysAhead).ToDateTime(new TimeOnly(9 + s * 3, 0));
-                var startUtc = DateTime.SpecifyKind(naiveIsraelLocal - israelOffset, DateTimeKind.Utc);
+                var startUtc = IsraelTime.FromIsraelLocal(naiveIsraelLocal);
 
                 slots.Add(new ServiceSlot
                 {

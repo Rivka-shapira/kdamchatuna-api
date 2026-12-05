@@ -1,0 +1,22 @@
+# ============================================================================
+# Render Blueprint — מגדיר את ה-API כ-Web Service ב-Docker.
+# שימוש: ב-Render → "New" → "Blueprint" → בחר את הריפו. Render קורא את הקובץ
+# הזה ומקים את השירות. את הסודות (ConnectionString, Jwt:Key) מזינים ב-Dashboard
+# ולא כאן — אין סודות בקובץ הזה.
+# ============================================================================
+services:
+  - type: web
+    name: kdamchatuna-api
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/vendors?pageSize=1
+    envVars:
+      - key: ASPNETCORE_ENVIRONMENT
+        value: Production
+      # ConnectionStrings:Default — מוזן ידנית ב-Dashboard (סוד).
+      # Jwt:Key / Jwt:Issuer / Jwt:Audience — מוזנים ידנית (סודות / קונפיג).
+      # PORT — Render מספק אוטומטית.
+      - key: DOTNET_RUNNING_IN_CONTAINER
+        value: "true"

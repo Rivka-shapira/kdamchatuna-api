@@ -17,6 +17,15 @@ using System.Text.Json.Serialization;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// Render (ורוב ה-PaaS) מספקים את הפורט ב-$PORT ומצפים שה-app יקשיב עליו.
+// ASP.NET Core קורא ASPNETCORE_URLS; אם רק PORT מוגדר — מתרגמים.
+// בפיתוח אין PORT — לא נוגעים; launchSettings עדיין קובע.
+var port = Environment.GetEnvironmentVariable("PORT");
+if (!string.IsNullOrEmpty(port) && string.IsNullOrEmpty(Environment.GetEnvironmentVariable("ASPNETCORE_URLS")))
+{
+    builder.WebHost.UseUrls($"http://0.0.0.0:{port}");
+}
+
 // NLog — מחליף את ה-built-in logger. הקוד ממשיך להשתמש ב-ILogger.
 builder.Logging.ClearProviders();
 builder.Host.UseNLog();
@@ -30,10 +39,24 @@ builder.Services.AddControllers()
         // enums כשמות — "Bride" ולא 1 — קריא יותר ל-API ציבורי
         o.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter());
     });
+// CORS: בפיתוח — הקליינט המקומי. בענן — הדומיין של GitHub Pages (והדומיין Render אם יש).
+// רשימת ה-origins מגיעה מ-JSON:AllowedOrigins (מערך) — ערכים מופרדים בפסיק
+// ב-Microsoft.AspNetCore integration של Render (comma-separated string).
+// ברירת מחדל: localhost — כדי שהעבודה המקומית לא תישבר.
+var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>()
+    ?? new[] { "http://localhost:8080" };
 builder.Services.AddCors(o => o.AddPolicy("Client", p =>
-    p.WithOrigins("http://localhost:8080")
-     .AllowAnyHeader()
-     .AllowAnyMethod()));
+{
+    // "*" = פתוח לכל (קל לפיתוח אך לא מומלץ לפרודקשן). שאר המקרים — רשימה מדויקת.
+    if (allowedOrigins.Any(o => o == "*"))
+    {
+        p.AllowAnyOrigin().AllowAnyHeader().AllowAnyMethod();
+    }
+    else
+    {
+        p.WithOrigins(allowedOrigins).AllowAnyHeader().AllowAnyMethod();
+    }
+}));
 builder.Services.AddEndpointsApiExplorer();
 
 builder.Services.AddSwaggerGen(c =>
@@ -65,8 +88,30 @@ builder.Services.AddSwaggerGen(c =>
     });
 });
 
+// --- בדיקת קונפיגורציה מוקדמת ---
+// בענן (Production) אין user-secrets — הערכים חייבים לבוא ממשתני סביבה
+// (ConnectionStrings__Default, Jwt__Key...). אם חסר ערך קריטי, נכשול כאן עם
+// הודעה ברורה, ולא עם "Host can't be null" עמוק בתוך EF.
+var connectionString = builder.Configuration.GetConnectionString("Default");
+if (string.IsNullOrWhiteSpace(connectionString))
+{
+    throw new InvalidOperationException(
+        "חסר ConnectionStrings:Default. " +
+        "בפיתוח: dotnet user-secrets set \"ConnectionStrings:Default\" \"...\". " +
+        "בענן: הגדירו משתנה סביבה ConnectionStrings__Default.");
+}
+
+var jwtKeyEarly = builder.Configuration["Jwt:Key"];
+if (string.IsNullOrWhiteSpace(jwtKeyEarly) || jwtKeyEarly.Length < 32)
+{
+    throw new InvalidOperationException(
+        "חסר Jwt:Key או שהוא קצר מ-32 תווים. " +
+        "בפיתוח: dotnet user-secrets set \"Jwt:Key\" \"<מפתח ארוך>\". " +
+        "בענן: הגדירו משתנה סביבה Jwt__Key.");
+}
+
 builder.Services.AddDbContext<AppDbContext>(options =>
-    options.UseNpgsql(builder.Configuration.GetConnectionString("Default")));
+    options.UseNpgsql(connectionString));
 
 builder.Services.AddScoped(typeof(IRepository<>), typeof(Repository<>));
 builder.Services.AddScoped<ITaskRepository, TaskRepository>();
@@ -90,7 +135,8 @@ builder.Services.AddScoped<IWeddingService, WeddingService>();
 builder.Services.AddScoped<IAvailabilityService, AvailabilityService>();
 builder.Services.AddScoped<ISlotService, SlotService>();
 
-var jwtKey = builder.Configuration["Jwt:Key"]!;
+// jwtKeyEarly אומת למעלה (לא ריק, ≥32 תווים) — בטוח להשתמש בו כאן.
+var jwtKey = jwtKeyEarly;
 
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(o =>
@@ -126,6 +172,26 @@ if (app.Environment.IsDevelopment())
         app.Logger.LogInformation("Demo seed completed (Development only).");
     }
 }
+else
+{
+    // Production/Staging: "dotnet ef database update" מתבצע אוטומטית בעלייה.
+    // בענן (Neon) אין מסד מקומי "מוכן" — ה-migrations חייבות ליצור את הסכימה.
+    // זו הדרך הסטנדרטית ל-Render: ה-container עולה, מיגרציה רצה, ואז מתחילים.
+    // מבטיחים שהסכימה תהיה זהה לקוד — לא לתלות בסקריפט חיצוני.
+    try
+    {
+        using var scope = app.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        await db.Database.MigrateAsync();
+        app.Logger.LogInformation("Database migrations applied (Production).");
+    }
+    catch (Exception ex)
+    {
+        // אם ה-migration נכשל — לא ממשיכים. שרת בלי סכימה הוא חסר תועלת.
+        app.Logger.LogCritical(ex, "Database migration failed — aborting startup.");
+        throw;
+    }
+}
 
 // סדר ה-pipeline (דרישת סעיף 10):
 // 1. CorrelationId ראשון — כל לוג בהמשך יישא את המזהה, גם אם ErrorHandling נתפס
@@ -134,7 +200,11 @@ if (app.Environment.IsDevelopment())
 app.UseMiddleware<CorrelationIdMiddleware>();
 app.UseMiddleware<ErrorHandlingMiddleware>();
 
-app.UseHttpsRedirection();
+// HTTPS redirect: מקומית — נדרש. בענן (Render/PaaS) ה-proxy מסיים TLS ומעביר
+// HTTP פנימי ל-container; ה-redirect היה גורם ללופ אינסופי. מדלגים בפרודקשן.
+// (Render מספק X-Forwarded-Proto; דפוס מקובל: ForwardedHeaders).
+if (app.Environment.IsDevelopment())
+    app.UseHttpsRedirection();
 app.UseCors("Client");
 app.UseAuthentication();
 app.UseAuthorization();
