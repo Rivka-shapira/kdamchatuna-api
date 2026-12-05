@@ -15,6 +15,7 @@
     <PackageReference Include="Microsoft.Extensions.Configuration" Version="8.0.0" />
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="8.0.2" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.8.0" />
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" Version="8.0.11" />
     <PackageReference Include="Moq" Version="4.20.72" />
     <PackageReference Include="xunit" Version="2.5.3" />
     <PackageReference Include="xunit.runner.visualstudio" Version="2.5.3" />
@@ -24,6 +25,7 @@
     <ProjectReference Include="..\KdamChatuna.Core\KdamChatuna.Core.csproj" />
     <ProjectReference Include="..\KdamChatuna.Data\KdamChatuna.Data.csproj" />
     <ProjectReference Include="..\KdamChatuna.Service\KdamChatuna.Service.csproj" />
+    <ProjectReference Include="..\KdamChatuna.API\KdamChatuna.API.csproj" />
   </ItemGroup>
 
   <ItemGroup>

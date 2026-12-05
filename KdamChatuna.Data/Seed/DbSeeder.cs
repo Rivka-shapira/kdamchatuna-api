@@ -205,7 +205,7 @@ public static class DbSeeder
         {
             BrideId = bride.Id,
             TaskId = tasks[0].Id,
-            Message = "תזכורת: בדיקת שמלה מתקרבת",
+            Message = "תזכורת לדוגמה 1",
             RemindAtUtc = DateTime.UtcNow.AddDays(7),
             IsActive = true
         });

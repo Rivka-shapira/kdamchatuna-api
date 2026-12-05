@@ -29,10 +29,14 @@ public class RemindersController : ControllerBase
     public async Task<IActionResult> Upcoming(CancellationToken ct)
     {
         var brideId = int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
-        var until = DateTime.UtcNow.AddDays(30);
+        var now = DateTime.UtcNow;
+        var until = now.AddDays(30);
 
+        // חלון "קרובות" = מה-NOW ועד 30 יום. בלי התנאי התחתון (>= now)
+        // תזכורות שכבר עברו היו מוצגות כ"קרובות". הכלת ה-NOW עצמו (>= ולא >)
+        // שומרת על התנהגות העקבית עם POST, שדוחה רק RemindAtUtc <= UtcNow.
         var list = await _reminders.ListAsync(
-            r => r.BrideId == brideId && r.IsActive && r.RemindAtUtc <= until, ct);
+            r => r.BrideId == brideId && r.IsActive && r.RemindAtUtc >= now && r.RemindAtUtc <= until, ct);
 
         var ordered = list.OrderBy(r => r.RemindAtUtc).ToList();
         return Ok(_mapper.Map<List<ReminderDto>>(ordered));

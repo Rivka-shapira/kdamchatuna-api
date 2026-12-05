@@ -141,3 +141,7 @@ app.UseAuthorization();
 app.MapControllers();
 
 app.Run();
+
+// נדרש ל-WebApplicationFactory<Program> בפרויקט הבדיקות.
+// minimal-hosting מסתיר את Program כברירת מחדל; זה הופך אותה לנגישה.
+public partial class Program { }
