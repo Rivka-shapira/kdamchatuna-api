@@ -20,6 +20,26 @@ public class AppointmentsController : ControllerBase
     private int CurrentMemberId => int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
     private bool IsAdmin => User.IsInRole("Admin");
 
+    /// <summary>
+    /// GET /api/appointments?from=&amp;to= — הפגישות של הכלה המחוברת.
+    /// from/to הם UTC אופציונליים; ללא פרמטרים מחזיר את כל הפגישות.
+    /// </summary>
+    [HttpGet]
+    [ProducesResponseType(typeof(List<AppointmentDto>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetMine(
+        [FromQuery] DateTime? from,
+        [FromQuery] DateTime? to,
+        CancellationToken ct)
+    {
+        var result = await _booking.GetMineAsync(CurrentMemberId, from, to, ct);
+
+        return result.Status switch
+        {
+            ResultStatus.Ok => Ok(result.Value),
+            _ => StatusCode(StatusCodes.Status500InternalServerError)
+        };
+    }
+
     [HttpPost]
     [ProducesResponseType(typeof(AppointmentDto), StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]

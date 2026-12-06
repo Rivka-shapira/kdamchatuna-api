@@ -113,4 +113,49 @@ public class BookingService : IBookingService
 
         return Result.NoContent();
     }
+
+    /// <summary>
+    /// הפגישות של הכלה, ממוין לפי מועד התחלה. הטווח מוחל על StartTimeUtc של הסלוט.
+    /// הסינון לפי טווח מתבצע בזיכרון כי הוא נוגע ל-Slot.StartTimeUtc ולא לעמודת
+    /// Appointment — כמות הפגישות של כלה אחת קטנה, ולכן אין כאן בעיית ביצועים.
+    /// </summary>
+    public async Task<Result<List<AppointmentDto>>> GetMineAsync(
+        int brideId, DateTime? fromUtc, DateTime? toUtc, CancellationToken ct = default)
+    {
+        var owned = await _appointments.ListAsync(a => a.BrideId == brideId, ct);
+
+        // שליפת הסלוטים הרלוונטיים בקריאה אחת
+        var slotIds = owned.Select(a => a.SlotId).Distinct().ToList();
+        if (slotIds.Count == 0)
+            return Result<List<AppointmentDto>>.Ok(new List<AppointmentDto>());
+
+        var slots = new List<ServiceSlot>(slotIds.Count);
+        foreach (var id in slotIds)
+        {
+            var s = await _slots.GetWithVendorAsync(id, ct);
+            if (s is not null) slots.Add(s);
+        }
+        var byId = slots.ToDictionary(s => s.Id);
+
+        var list = owned
+            .Where(a => byId.ContainsKey(a.SlotId))
+            .Select(a => (Appointment: a, Slot: byId[a.SlotId]))
+            .Where(x => fromUtc is null || x.Slot.StartTimeUtc >= fromUtc.Value)
+            .Where(x => toUtc is null || x.Slot.StartTimeUtc <= toUtc.Value)
+            .OrderBy(x => x.Slot.StartTimeUtc)
+            .Select(x => new AppointmentDto
+            {
+                Id = x.Appointment.Id,
+                SlotId = x.Appointment.SlotId,
+                BrideId = x.Appointment.BrideId,
+                BrideTaskId = x.Appointment.BrideTaskId,
+                CreatedAtUtc = x.Appointment.CreatedAtUtc,
+                StartTimeUtc = x.Slot.StartTimeUtc,
+                EndTimeUtc = x.Slot.EndTimeUtc,
+                VendorName = x.Slot.Vendor?.Name ?? string.Empty
+            })
+            .ToList();
+
+        return Result<List<AppointmentDto>>.Ok(list);
+    }
 }
