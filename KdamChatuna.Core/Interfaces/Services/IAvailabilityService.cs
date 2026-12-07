@@ -16,4 +16,14 @@ public interface IAvailabilityService
         DateOnly? dateTo,
         string? partOfDay,
         CancellationToken ct = default);
+
+    /// <summary>
+    /// תמונת היום: כל הסלוטים של יום מסוים אצל כל בעלות המקצוע —
+    /// פנויים, תפוסים וחסומים. משמש את לוח השנה כדי להראות לכלה
+    /// "מה תפוס ומה פנוי" לפני שהיא מוסיפה משימה.
+    /// מוצגים רק סלוטים של אותו יום (לפי שעון ישראל).
+    /// </summary>
+    Task<Result<DayAvailabilityDto>> GetDayAsync(
+        DateOnly date,
+        CancellationToken ct = default);
 }

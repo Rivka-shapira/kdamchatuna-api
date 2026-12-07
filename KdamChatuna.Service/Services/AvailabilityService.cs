@@ -43,6 +43,9 @@ public class AvailabilityService : IAvailabilityService
             return Result<List<AvailableSlotDto>>.Forbidden("אין לך הרשאה לצפות בזמינות למשימה זו");
 
         // 2. חלון התאריכים: ברירת מחדל — מהרגע הנוכחי ועד תאריך היעד של המשימה.
+        //    אם ביקשו טווח מפורש (dateFrom/dateTo) — מכבדים אותו גם אם הוא חורג
+        //    מתאריך היעד. תאריך היעד הוא המלצה, לא גדר: בחורה עשויה לקבוע פגישה
+        //    אחרי מועד היעד, והמערכת לא צריכה למנוע זאת ממנה בשקט.
         var now = DateTime.UtcNow;
         var fromUtc = dateFrom.HasValue
             ? new DateTime(dateFrom.Value.Year, dateFrom.Value.Month, dateFrom.Value.Day, 0, 0, 0, DateTimeKind.Utc)
@@ -50,16 +53,32 @@ public class AvailabilityService : IAvailabilityService
         if (fromUtc < now) fromUtc = now;
 
         var taskDueUtc = new DateTime(task.DueDate.Year, task.DueDate.Month, task.DueDate.Day, 23, 59, 59, DateTimeKind.Utc);
-        var toUtc = dateTo.HasValue
-            ? new DateTime(dateTo.Value.Year, dateTo.Value.Month, dateTo.Value.Day, 23, 59, 59, DateTimeKind.Utc)
-            : taskDueUtc;
-        if (toUtc > taskDueUtc) toUtc = taskDueUtc;
+        DateTime toUtc;
+        if (dateTo.HasValue)
+        {
+            toUtc = new DateTime(dateTo.Value.Year, dateTo.Value.Month, dateTo.Value.Day, 23, 59, 59, DateTimeKind.Utc);
+        }
+        else
+        {
+            // ללא טווח מפורש: עד תאריך היעד, ואם הוא בעבר — עד חודש קדימה
+            // (אחרת כל משימה שעבר זמנה מחזירה "אין חלונות" לתמיד).
+            toUtc = taskDueUtc >= now ? taskDueUtc : now.AddDays(30);
+        }
+        // תקרה הגיונית של שנה קדימה — כדי שלא נשלוף טבלה שלמה במקרה של קלט חריג.
+        var maxUtc = now.AddYears(1);
+        if (toUtc > maxUtc) toUtc = maxUtc;
         if (toUtc < fromUtc)
             return Result<List<AvailableSlotDto>>.Ok(new List<AvailableSlotDto>());
 
-        // 3. סינון בסיסי ב-SQL: פנוי, בטווח התאריכים, ומספיק ארוך.
+        // 3. סינון בסיסי ב-SQL: פנוי, בטווח התאריכים.
         var slots = await _slots.GetAvailableSlotsAsync(fromUtc, toUtc, ct);
 
+        // 4. החלון צריך *להכיל* את המשימה — כלומר החלון חייב להיות ארוך
+        //    לפחות כמו המשימה. חלון של שעתיים מתאים למשימה של שעה (השאר ישאר
+        //    פנוי), ואילו משימה של 3 שעות דורשת חלון של 3 שעות ומעלה.
+        //    זו התנהגות נכונה: לא ל"חתוך" את המשימה, אבל גם לא לפסול חלון
+        //    גדול ממנה. אם אין חלון גדול מספיק — מחזירים רשימה ריקה, והלקוח
+        //    מציג הסבר ברור ("אין חלון של 3 שעות") במקום "אין חלונות" סתמי.
         var needed = TimeSpan.FromHours(task.EstimatedHours);
         var filtered = slots
             .Where(s => (s.EndTimeUtc - s.StartTimeUtc) >= needed)
@@ -81,6 +100,45 @@ public class AvailabilityService : IAvailabilityService
         }).ToList();
 
         return Result<List<AvailableSlotDto>>.Ok(dto);
+    }
+
+    /// <summary>
+    /// תמונת היום: כל הסלוטים של יום מסוים (שעון ישראל) אצל כל בעלות המקצוע,
+    /// עם מצב כל אחד — פנוי / תפוס / חסום. הכלה רואה ביומן היום מה תפוס
+    /// ומה פנוי לפני שהיא מוסיפה משימה.
+    /// </summary>
+    public async Task<Result<DayAvailabilityDto>> GetDayAsync(
+        DateOnly date, CancellationToken ct = default)
+    {
+        var fromUtc = IsraelTime.StartOfDayUtc(date);
+        var toUtc = IsraelTime.EndOfDayUtc(date);
+
+        // GetAvailableSlotsAsync מסנן ל-Available בלבד. כאן אנחנו צריכים את
+        // *כל* הסלוטים של היום — גם תפוסים וחסומים — ולכן שולפים דרך
+        // GetByVendorAsync(null, fromUtc) ומסננים לטווח ביום, כי ל-Repository
+        // אין שאילתת "כל הסלוטים בטווח בלי סינון סטטוס".
+        var slots = await _slots.GetByVendorAsync(null, fromUtc, ct);
+
+        var dto = new DayAvailabilityDto { Date = date.ToString("yyyy-MM-dd") };
+
+        dto.Slots = slots
+            // חיתוך: רק סלוטים שהתחילו בתוך היום (לפי שעון ישראל)
+            .Where(s => s.StartTimeUtc >= fromUtc && s.StartTimeUtc < toUtc)
+            .OrderBy(s => s.StartTimeUtc)
+            .Select(s => new DaySlotDto
+            {
+                SlotId = s.Id,
+                VendorId = s.VendorId,
+                VendorName = s.Vendor?.Name ?? string.Empty,
+                CategoryName = s.Vendor?.Category?.Name ?? string.Empty,
+                StartTimeUtc = s.StartTimeUtc,
+                EndTimeUtc = s.EndTimeUtc,
+                Status = s.Status.ToString(),
+                DurationHours = Math.Round((s.EndTimeUtc - s.StartTimeUtc).TotalHours, 2)
+            })
+            .ToList();
+
+        return Result<DayAvailabilityDto>.Ok(dto);
     }
 
     /// <summary>

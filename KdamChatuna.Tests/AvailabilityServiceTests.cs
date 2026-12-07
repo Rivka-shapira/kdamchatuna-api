@@ -191,9 +191,10 @@ public class AvailabilityServiceTests
     }
 
     [Fact]
-    public async Task GetAvailable_ClampsToTaskDueDate()
+    public async Task GetAvailable_ExplicitDateTo_IsHonoredBeyondTaskDueDate()
     {
-        // dateTo רחוק מהעתיד — חייב להיחתך לתאריך היעד של המשימה
+        // טווח מפורש מהמשתמשת — מכובד גם אם הוא חורג מתאריך היעד.
+        // תאריך היעד הוא המלצה, לא גדר: הכלה רשאית לקבוע פגישה אחרי מועד היעד.
         DateTime? capturedFrom = null, capturedTo = null;
         var slotRepo = new Mock<ISlotRepository>();
         slotRepo.Setup(r => r.GetAvailableSlotsAsync(It.IsAny<DateTime>(), It.IsAny<DateTime>(), It.IsAny<CancellationToken>()))
@@ -219,15 +220,55 @@ public class AvailabilityServiceTests
 
         var svc = new AvailabilityService(slotRepo.Object, weddings.Object, tasks.Object);
 
+        var requestedTo = DueDate.AddDays(30);
         await svc.GetAvailableAsync(BrideId, TaskId,
             dateFrom: null,
-            dateTo: DueDate.AddDays(30),   // הרבה אחרי היעד
+            dateTo: requestedTo,   // מפורש, אחרי היעד
             partOfDay: null);
 
         Assert.NotNull(capturedTo);
-        Assert.Equal(DueUtc, capturedTo);
+        // הטווח המבוקש מכובד (עד סוף אותו יום) — לא נחתך לתאריך היעד
+        Assert.Equal(new DateTime(requestedTo.Year, requestedTo.Month, requestedTo.Day, 23, 59, 59, DateTimeKind.Utc),
+            capturedTo);
         Assert.NotNull(capturedFrom);
         Assert.True(capturedFrom <= capturedTo);
+    }
+
+    [Fact]
+    public async Task GetAvailable_NoDateTo_WithPastDueDate_SearchesForwardOneMonth()
+    {
+        // ללא טווח מפורש ותאריך יעד שכבר עבר — מחפשים חודש קדימה, אחרת
+        // כל משימה שעבר זמנה הייתה מחזירה "אין חלונות" לתמיד.
+        DateTime? capturedTo = null;
+        var slotRepo = new Mock<ISlotRepository>();
+        slotRepo.Setup(r => r.GetAvailableSlotsAsync(It.IsAny<DateTime>(), It.IsAny<DateTime>(), It.IsAny<CancellationToken>()))
+            .Callback<DateTime, DateTime, CancellationToken>((f, t, _) => { capturedTo = t; })
+            .ReturnsAsync(new List<ServiceSlot>());
+
+        var weddings = new Mock<IRepository<Wedding>>();
+        weddings.Setup(r => r.FirstOrDefaultAsync(It.IsAny<Expression<Func<Wedding, bool>>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Wedding { Id = WeddingId, BrideId = BrideId });
+        var tasks = new Mock<IRepository<BrideTask>>();
+        tasks.Setup(r => r.FirstOrDefaultAsync(It.IsAny<Expression<Func<BrideTask, bool>>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new BrideTask
+            {
+                Id = TaskId,
+                WeddingId = WeddingId,
+                Title = "משימה 1",
+                EstimatedHours = 2,
+                DueDate = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-60)),   // לפני חודשיים
+                PreferredPartOfDay = PartOfDay.Morning,
+                Status = TaskStatus.Pending,
+                CreatedAtUtc = DateTime.UtcNow
+            });
+
+        var svc = new AvailabilityService(slotRepo.Object, weddings.Object, tasks.Object);
+        await svc.GetAvailableAsync(BrideId, TaskId, null, null, null);
+
+        Assert.NotNull(capturedTo);
+        // הטווח נקבע קדימה מהרגע, לא לתאריך היעד שעבר
+        Assert.True(capturedTo > DateTime.UtcNow.AddDays(29), $"capturedTo={capturedTo:o}");
+        Assert.True(capturedTo < DateTime.UtcNow.AddDays(32), $"capturedTo={capturedTo:o}");
     }
 
     [Fact]

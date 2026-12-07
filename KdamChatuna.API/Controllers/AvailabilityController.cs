@@ -48,4 +48,30 @@ public class AvailabilityController : ControllerBase
             _ => StatusCode(StatusCodes.Status500InternalServerError)
         };
     }
+
+    /// <summary>
+    /// GET /api/availability/day?date=YYYY-MM-DD — כל הסלוטים של אותו יום
+    /// (פנוי/תפוס/חסום). משמש את לוח השנה להצגת "מה תפוס ומה פנוי".
+    /// </summary>
+    [HttpGet("day")]
+    [ProducesResponseType(typeof(KdamChatuna.Core.DTOs.Availability.DayAvailabilityDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    public async Task<IActionResult> GetDay(
+        [FromQuery] DateOnly date,
+        CancellationToken ct)
+    {
+        if (date == default)
+            return BadRequest(new { message = "חובה לציין תאריך" });
+
+        var result = await _availability.GetDayAsync(date, ct);
+
+        return result.Status switch
+        {
+            ResultStatus.Ok => Ok(result.Value),
+            ResultStatus.BadRequest => BadRequest(new { message = result.Error }),
+            _ => StatusCode(StatusCodes.Status500InternalServerError)
+        };
+    }
 }
