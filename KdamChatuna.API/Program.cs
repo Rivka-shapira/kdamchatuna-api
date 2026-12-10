@@ -163,13 +163,15 @@ if (app.Environment.IsDevelopment())
     app.UseSwagger();
     app.UseSwaggerUI();
 
-    // Seed נתוני דמו — רק בפיתוח. בענן (Production) המסד נשאר ריק,
-    // ובעלות מקצוע אמיתיות נרשמות ויוצרות סלוטים דרך ה-API.
-    using (var scope = app.Services.CreateScope())
+    // זריעת נתוני דמו — מבוטלת. המסד נפתח ריק, וכל משתמשת נרשמת בעצמה.
+    // להפעלה מחדש (למשל לבדיקות): SEED_DEMO=true
+    if (string.Equals(
+            app.Configuration["SEED_DEMO"], "true", StringComparison.OrdinalIgnoreCase))
     {
+        using var scope = app.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         await KdamChatuna.Data.Seed.DbSeeder.SeedAsync(db);
-        app.Logger.LogInformation("Demo seed completed (Development only).");
+        app.Logger.LogInformation("Demo seed executed (SEED_DEMO=true).");
     }
 }
 else
