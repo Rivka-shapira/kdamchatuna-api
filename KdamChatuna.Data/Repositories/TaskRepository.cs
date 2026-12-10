@@ -1,4 +1,4 @@
-using KdamChatuna.Core.Entities;
+﻿using KdamChatuna.Core.Entities;
 using KdamChatuna.Core.Enums;
 using KdamChatuna.Core.Interfaces.Repositories;
 using Microsoft.EntityFrameworkCore;
@@ -66,6 +66,19 @@ public class TaskRepository : Repository<BrideTask>, ITaskRepository
         return await query
             .OrderBy(t => t.DueDate)
             .ThenBy(t => t.Id)
+            .ToListAsync(ct);
+    }
+
+    public async Task<List<BrideTask>> GetByDueDateAsync(
+        int brideId, DateOnly dueDate, CancellationToken ct = default)
+    {
+        // משימה מבוטלת פנויה את הזמן שלה — ולכן לא חוסמת יצירת משימה חדשה.
+        return await _set
+            .AsNoTracking()
+            .Where(t => t.Wedding.BrideId == brideId
+                        && t.DueDate == dueDate
+                        && t.Status != TaskStatus.Cancelled)
+            .OrderBy(t => t.Id)
             .ToListAsync(ct);
     }
 }

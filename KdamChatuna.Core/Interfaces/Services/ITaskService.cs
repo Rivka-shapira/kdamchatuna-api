@@ -21,4 +21,11 @@ public interface ITaskService
     /// </summary>
     Task<Result<List<CalendarTaskDto>>> GetCalendarAsync(
         int brideId, DateOnly? from, DateOnly? to, string? statuses, CancellationToken ct = default);
+
+    /// <summary>
+    /// השעות התפוסות ביום — משימות פתוחות (כולל השעות שהמשך שלהן תופס)
+    /// ופגישות שנקבעו. השרת הוא מקור האמת; הלקוח רק משלים תצוגה.
+    /// </summary>
+    Task<Result<List<BusyHourDto>>> GetBusyHoursAsync(
+        int brideId, DateOnly date, CancellationToken ct = default);
 }

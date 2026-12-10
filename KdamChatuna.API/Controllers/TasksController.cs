@@ -48,6 +48,32 @@ public class TasksController : ControllerBase
         {
             ResultStatus.Ok => Created($"/api/tasks/{result.Value!.Id}", result.Value),
             ResultStatus.BadRequest => BadRequest(new { message = result.Error }),
+            // 409 — לא "נתונים לא תקינים" כללי, אלא קונפליקט אמיתי שהמשתמשת
+            // יכולה לפתור: השעה כבר תפוסה. הלקוח מציג את ההודעה كما היא.
+            ResultStatus.Conflict => Conflict(new { message = result.Error }),
+            ResultStatus.NotFound => NotFound(new { message = result.Error }),
+            _ => StatusCode(StatusCodes.Status500InternalServerError)
+        };
+    }
+
+    /// <summary>
+    /// השעות התפוסות ביום — לטופס המשימה. 200 עם רשימה (אפשר גם ריקה),
+    /// 400 אם לא נשלח תאריך, 404 אם אין למי להחזיר.
+    /// </summary>
+    [HttpGet("busy-hours")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> GetBusyHours([FromQuery] DateOnly date, CancellationToken ct)
+    {
+        if (date == default)
+            return BadRequest(new { message = "חובה לציין תאריך" });
+
+        var result = await _tasks.GetBusyHoursAsync(BrideId, date, ct);
+
+        return result.Status switch
+        {
+            ResultStatus.Ok => Ok(result.Value),
+            ResultStatus.BadRequest => BadRequest(new { message = result.Error }),
             ResultStatus.NotFound => NotFound(new { message = result.Error }),
             _ => StatusCode(StatusCodes.Status500InternalServerError)
         };

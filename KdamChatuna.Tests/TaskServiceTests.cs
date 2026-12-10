@@ -64,7 +64,12 @@ public class TaskServiceTests
         weddings.Setup(r => r.FirstOrDefaultAsync(It.IsAny<Expression<Func<Wedding, bool>>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(wedding ?? new Wedding { Id = 1, BrideId = BrideId });
 
-        return new TaskService(repo.Object, weddings.Object, Mapper());
+        return new TaskService(
+            repo.Object,
+            weddings.Object,
+            new Mock<IRepository<Appointment>>().Object,
+            new Mock<ISlotRepository>().Object,
+            Mapper());
     }
 
     [Fact]
@@ -74,7 +79,12 @@ public class TaskServiceTests
         weddings.Setup(r => r.FirstOrDefaultAsync(It.IsAny<Expression<Func<Wedding, bool>>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((Wedding?)null);
 
-        var svc = new TaskService(new Mock<ITaskRepository>().Object, weddings.Object, Mapper());
+        var svc = new TaskService(
+            new Mock<ITaskRepository>().Object,
+            weddings.Object,
+            new Mock<IRepository<Appointment>>().Object,
+            new Mock<ISlotRepository>().Object,
+            Mapper());
 
         var result = await svc.GetCalendarAsync(BrideId, null, null, null);
 

@@ -15,4 +15,11 @@ public interface ITaskRepository : IRepository<BrideTask>
     Task<List<BrideTask>> GetForCalendarAsync(
         int brideId, DateOnly? from, DateOnly? to, IReadOnlyCollection<TaskStatus>? statuses,
         CancellationToken ct = default);
+
+    /// <summary>
+    /// משימות פתוחות של הכלה ביום יעד מסוים. משמש לבדיקת התנגשות שעות:
+    /// שתי משימות באותו יום, בלוח הזמנים אותה שעה, אינן אפשריות.
+    /// </summary>
+    Task<List<BrideTask>> GetByDueDateAsync(
+        int brideId, DateOnly dueDate, CancellationToken ct = default);
 }
