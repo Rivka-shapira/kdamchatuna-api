@@ -237,16 +237,4 @@ public class TaskService : ITaskService
             .OrderBy(b => b.Hour)
             .ToList();
     }
-
-    /// <summary>
-    /// השעות שהמשימה תופסת: מהשעה שנבחרה עד סוף המשך שלה.
-    /// מינימום שעה אחת — EstimatedHours מוגבל ל-1 ומעלה בטופס ובולידציה.
-    /// </summary>
-    private static IEnumerable<int> HoursOf(int estimatedHours, int? startHour = null)
-    {
-        var count = Math.Max(1, Math.Min(estimatedHours, 12));
-        var start = startHour ?? 0;
-        for (var i = 0; i < count; i++)
-            yield return start + i;
-    }
 }
