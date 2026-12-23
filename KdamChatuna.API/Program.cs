@@ -134,6 +134,7 @@ builder.Services.AddScoped<IBookingService, BookingService>();
 builder.Services.AddScoped<IWeddingService, WeddingService>();
 builder.Services.AddScoped<IAvailabilityService, AvailabilityService>();
 builder.Services.AddScoped<ISlotService, SlotService>();
+builder.Services.AddScoped<IVendorService, VendorService>();
 
 // jwtKeyEarly אומת למעלה (לא ריק, ≥32 תווים) — בטוח להשתמש בו כאן.
 var jwtKey = jwtKeyEarly;
